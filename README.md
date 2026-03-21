@@ -23,6 +23,9 @@
 
 ## 🎬 Demo Video
 
+[![Cylinder Detection Demo](https://img.youtube.com/vi/U9rgNs6AdEQ/maxresdefault.jpg)](https://www.youtube.com/watch?v=U9rgNs6AdEQ)
+
+> 🎥 Click the thumbnail above to watch the full pipeline demo — showing real-time detection of pink, blue, and green cylinders in RViz!
 
 
 ---
