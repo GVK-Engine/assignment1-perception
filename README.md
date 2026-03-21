@@ -114,7 +114,7 @@ This is the foundation of **semantic mapping** - a core capability for autonomou
 ## 📦 Results on Each Bag
 
 ### 🟢 Bag 0 - Single Green Cylinder
-> <[Cylinder Green](https://github.com/user-attachments/assets/0355e08f-f331-4d84-880a-b7dfdedb4118)
+> ![Cylinder Green](https://github.com/user-attachments/assets/0355e08f-f331-4d84-880a-b7dfdedb4118)
 
 | Metric | Value |
 |--------|-------|
