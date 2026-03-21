@@ -1,5 +1,5 @@
 # 🤖 Assignment 1: Semantic Landmark Extraction & Classification
-### RAS 598 · Mobile Robotics · Arizona State University · Spring 2026
+### RAS 598 · Mobile Robotics · Arizona State University 
 
 > **A real-time 3D perception pipeline that teaches a robot to *see* and *understand* its environment — detecting and classifying colored cylinders from raw depth camera data using pure NumPy implementations of RANSAC, SVD, and geometric fitting.**
 
@@ -25,20 +25,20 @@
 
 [![Cylinder Detection Demo](https://img.youtube.com/vi/U9rgNs6AdEQ/maxresdefault.jpg)](https://www.youtube.com/watch?v=U9rgNs6AdEQ)
 
-> 🎥 Click the thumbnail above to watch the full pipeline demo — showing real-time detection of pink, blue, and green cylinders in RViz!
+> 🎥 Click the thumbnail above to watch the full pipeline demo - showing real-time detection of pink, blue, and green cylinders in RViz!
 
 
 ---
 
 ## 🧠 What This Does
 
-Raw point clouds from an OAK-D Lite depth camera contain hundreds of thousands of noisy, unstructured 3D points. This pipeline transforms that chaos into **semantic meaning** — in real time, it answers:
+Raw point clouds from an OAK-D Lite depth camera contain hundreds of thousands of noisy, unstructured 3D points. This pipeline transforms that chaos into **semantic meaning** - in real time, it answers:
 
 - *"How many cylinders are in front of the robot?"*
 - *"Where exactly are they located?"*
 - *"What color are they?"*
 
-This is the foundation of **semantic mapping** — a core capability for autonomous robots navigating real environments.
+This is the foundation of **semantic mapping** - a core capability for autonomous robots navigating real environments.
 
 ---
 
@@ -114,7 +114,7 @@ This is the foundation of **semantic mapping** — a core capability for autonom
 ## 📦 Results on Each Bag
 
 ### 🟢 Bag 0 — Single Green Cylinder
-> **[INSERT: Photo of bag_0 green cylinder in RViz]**
+> 
 
 | Metric | Value |
 |--------|-------|
@@ -126,7 +126,7 @@ This is the foundation of **semantic mapping** — a core capability for autonom
 ---
 
 ### 🔴🔵🟢 Bag 1 — Robot Moving Around Multiple Cylinders
-> **[INSERT: Photo of bag_1 showing red + blue + green markers]**
+> 
 
 | Metric | Value |
 |--------|-------|
@@ -137,7 +137,7 @@ This is the foundation of **semantic mapping** — a core capability for autonom
 ---
 
 ### 🩷🔵🟢 Bag 2 — Three Static Cylinders (BONUS)
-> **[INSERT: Photo of bag_2 showing pink + blue + green all at once]**
+> 
 
 | Metric | Value |
 |--------|-------|
@@ -150,13 +150,13 @@ This is the foundation of **semantic mapping** — a core capability for autonom
 ## 🛠️ Technical Implementation
 
 ### Why RANSAC for planes?
-The lab floor, ceiling, and table are the dominant surfaces in the scene. RANSAC (Random Sample Consensus) robustly fits a plane model even with noisy data — it randomly samples 3 points, fits a plane, then counts how many other points agree. After 150 iterations, the plane with the most inliers wins.
+The lab floor, ceiling, and table are the dominant surfaces in the scene. RANSAC (Random Sample Consensus) robustly fits a plane model even with noisy data - it randomly samples 3 points, fits a plane, then counts how many other points agree. After 150 iterations, the plane with the most inliers wins.
 
 ### Why SVD for normals?
-For each point, we find its 15 nearest neighbors and form a 15×3 matrix of centered coordinates. SVD decomposes this matrix — the right singular vector corresponding to the **smallest** singular value points in the direction of **least variance**, which is exactly the surface normal.
+For each point, we find its 15 nearest neighbors and form a 15×3 matrix of centered coordinates. SVD decomposes this matrix - the right singular vector corresponding to the **smallest** singular value points in the direction of **least variance**, which is exactly the surface normal.
 
 ### Why cross product for cylinder axis?
-A cylinder's surface normals all point radially outward — perpendicular to the axis. If we take two surface normals `n1` and `n2` from different sides of the cylinder, their cross product `n1 × n2` points along the cylinder axis. Elegant and computationally cheap.
+A cylinder's surface normals all point radially outward - perpendicular to the axis. If we take two surface normals `n1` and `n2` from different sides of the cylinder, their cross product `n1 × n2` points along the cylinder axis. Elegant and computationally cheap.
 
 ---
 
@@ -262,4 +262,3 @@ min_cluster_sz  = 40      # Minimum cluster size
 **Vamshikrishna Gadde**  
 MS Robotics & Autonomous Systems  
 Arizona State University  
-Spring 2026
