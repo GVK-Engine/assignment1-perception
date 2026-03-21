@@ -1,0 +1,489 @@
+import numpy as np
+from scipy.spatial import cKDTree
+
+import rclpy
+from rclpy.node import Node
+from sensor_msgs.msg import PointCloud2, PointField
+from visualization_msgs.msg import Marker, MarkerArray
+
+
+# ==========================================
+# CONFIGURATION CLASS
+# ==========================================
+class PipelineConfig:
+    def __init__(self):
+        self.topic = '/oakd/points'
+
+        # Voxel downsampling
+        self.voxel_size = 0.02
+
+        # Box filter bounds (meters, in camera frame)
+        # Camera looks forward = +Z, left/right = X, up/down = Y
+        self.box_min = np.array([-0.5, -0.5,  0.3])
+        self.box_max = np.array([ 0.5,  0.3,  1.5])
+
+        # Plane RANSAC
+        self.floor_dist    = 0.03        # inlier threshold (m)
+        self.target_normal = np.array([0.0, 1.0, 0.0])  # Y-up floor normal
+        self.normal_thresh = 0.80        # cos(angle) alignment threshold
+
+        # Cylinder RANSAC
+        self.cyl_radius        = 0.055   # expected radius (m)
+        self.cyl_radius_tol    = 0.015   # ± tolerance (m)
+        self.cyl_axis_thresh   = 0.85    # how vertical the axis must be
+        self.cyl_inlier_dist   = 0.015   # point-to-axis distance threshold
+        self.max_cylinders     = 3
+        self.min_cyl_inliers   = 60
+
+        # Euclidean clustering
+        self.cluster_dist      = 0.10    # neighbour radius (m)
+        self.min_cluster_size  = 50
+
+
+# ==========================================
+# VISUALIZER CLASS
+# ==========================================
+class CylinderVisualizer:
+    def __init__(self, publisher):
+        self.pub_markers = publisher
+
+    def create_cylinder_marker(self, center, radius, rgb, marker_id, frame_id):
+        m = Marker()
+        m.header.frame_id = frame_id
+        m.id = marker_id
+        m.type = Marker.CYLINDER
+        m.action = Marker.ADD
+
+        m.pose.position.x = float(center[0])
+        m.pose.position.y = float(0.0)
+        m.pose.position.z = float(center[2])
+
+        # Rotate to stand upright (90° around X)
+        m.pose.orientation.x = 0.7071
+        m.pose.orientation.y = 0.0
+        m.pose.orientation.z = 0.0
+        m.pose.orientation.w = 0.7071
+
+        m.scale.x = float(radius * 2.0)
+        m.scale.y = float(radius * 2.0)
+        m.scale.z = 0.4
+
+        m.color.r = float(rgb[0])
+        m.color.g = float(rgb[1])
+        m.color.b = float(rgb[2])
+        m.color.a = 0.8
+        return m
+
+    def publish_viz(self, cylinders, frame_id):
+        ma = MarkerArray()
+        clear = Marker()
+        clear.action = Marker.DELETEALL
+        ma.markers.append(clear)
+        for i, (model, rgb, name) in enumerate(cylinders):
+            center, _, radius = model
+            m = self.create_cylinder_marker(center, radius, rgb, 2000 + i, frame_id)
+            ma.markers.append(m)
+        self.pub_markers.publish(ma)
+
+
+# ==========================================
+# PIPELINE LOGIC
+# ==========================================
+class CylinderPipeline:
+    def __init__(self, cfg: PipelineConfig):
+        self.cfg = cfg
+
+    # ------------------------------------------------------------------
+    # Color helpers
+    # ------------------------------------------------------------------
+    def rgb_to_hsv(self, r, g, b):
+        mx = max(r, g, b)
+        mn = min(r, g, b)
+        df = mx - mn
+        if mx == mn:
+            h = 0.0
+        elif mx == r:
+            h = (60 * ((g - b) / df) + 360) % 360
+        elif mx == g:
+            h = (60 * ((b - r) / df) + 120) % 360
+        else:
+            h = (60 * ((r - g) / df) + 240) % 360
+        s = 0.0 if mx == 0 else df / mx
+        v = mx
+        return h, s, v
+
+    def classify_color(self, r, g, b):
+        """Return (name, [R,G,B]) for visualization."""
+        h, s, v = self.rgb_to_hsv(r, g, b)
+        if s < 0.15 or v < 0.10:
+            return 'unknown', [0.5, 0.5, 0.5]
+        if (h < 15) or (h >= 345):
+            return 'red',   [1.0, 0.1, 0.1]
+        if 15 <= h < 35 and s > 0.4:
+            return 'pink',  [1.0, 0.4, 0.6]   # bonus pink
+        if 35 <= h < 85:
+            return 'green', [0.1, 0.9, 0.1]
+        if 85 <= h < 150:
+            return 'green', [0.1, 0.9, 0.1]
+        if 200 <= h < 260:
+            return 'blue',  [0.1, 0.2, 1.0]
+        if 300 <= h < 345:
+            return 'pink',  [1.0, 0.4, 0.6]
+        return 'unknown', [0.5, 0.5, 0.5]
+
+    # ------------------------------------------------------------------
+    # Task 0a – Box filter
+    # ------------------------------------------------------------------
+    def box_filter(self, pts, colors):
+        """Keep only points inside the configured XYZ bounding box."""
+        mn = self.cfg.box_min
+        mx = self.cfg.box_max
+        mask = (
+            (pts[:, 0] >= mn[0]) & (pts[:, 0] <= mx[0]) &
+            (pts[:, 1] >= mn[1]) & (pts[:, 1] <= mx[1]) &
+            (pts[:, 2] >= mn[2]) & (pts[:, 2] <= mx[2])
+        )
+        return pts[mask], colors[mask]
+
+    # ------------------------------------------------------------------
+    # Task 0b – Voxel downsampling
+    # ------------------------------------------------------------------
+    def downsample(self, pts, colors):
+        """Average points that fall into the same voxel grid cell."""
+        if len(pts) == 0:
+            return pts, colors
+        vs = self.cfg.voxel_size
+        # Convert to integer voxel coordinates
+        voxel_idx = np.floor(pts / vs).astype(np.int32)
+        # Pack 3-D voxel index into a single integer key
+        # Use a large prime-based hash to keep keys unique
+        keys = (voxel_idx[:, 0].astype(np.int64) * 1_000_003 +
+                voxel_idx[:, 1].astype(np.int64) * 1_009 +
+                voxel_idx[:, 2].astype(np.int64))
+        # Sort by key so same-voxel points are contiguous
+        order = np.argsort(keys)
+        keys_sorted  = keys[order]
+        pts_sorted   = pts[order]
+        colors_sorted = colors[order]
+        # Find boundaries between voxels
+        _, first_idx = np.unique(keys_sorted, return_index=True)
+        last_idx = np.append(first_idx[1:], len(keys_sorted))
+        # Average within each voxel using cumsum trick
+        cum_pts    = np.cumsum(pts_sorted,    axis=0)
+        cum_colors = np.cumsum(colors_sorted, axis=0)
+        sum_pts    = np.diff(np.vstack([np.zeros((1, 3)), cum_pts]),    axis=0)
+        sum_colors = np.diff(np.vstack([np.zeros((1, 3)), cum_colors]), axis=0)
+        counts = (last_idx - first_idx).reshape(-1, 1).astype(float)
+        # Sum over each voxel range
+        vox_sum_pts    = np.add.reduceat(pts_sorted,    first_idx, axis=0)
+        vox_sum_colors = np.add.reduceat(colors_sorted, first_idx, axis=0)
+        vox_counts     = (last_idx - first_idx).reshape(-1, 1).astype(float)
+        return vox_sum_pts / vox_counts, vox_sum_colors / vox_counts
+
+    # ------------------------------------------------------------------
+    # Normal estimation (SVD)
+    # ------------------------------------------------------------------
+    def estimate_normals(self, pts, k=15):
+        """Per-point surface normal via PCA / SVD of local neighborhood."""
+        if len(pts) < k:
+            return np.zeros_like(pts)
+        idxs = self.get_neighbors(pts, pts, k=k)
+        normals = np.zeros_like(pts)
+        for i in range(len(pts)):
+            neighbors = pts[idxs[i]]           # (k, 3)
+            centered  = neighbors - neighbors.mean(axis=0)
+            _, _, Vt  = np.linalg.svd(centered, full_matrices=False)
+            normals[i] = Vt[-1]                # smallest singular value → normal
+        return normals
+
+    def get_neighbors(self, pts, queries, k=15):
+        if len(pts) < k:
+            return None
+        tree = cKDTree(pts)
+        _, idxs = tree.query(queries, k=k)
+        return idxs
+
+    # ------------------------------------------------------------------
+    # Task 1 – Plane RANSAC (floor / ceiling removal)
+    # ------------------------------------------------------------------
+    def find_plane_ransac(self, pts, iters=150):
+        """Return (best_normal, d, inlier_mask) for the dominant horizontal plane."""
+        best_mask  = np.zeros(len(pts), dtype=bool)
+        best_count = 0
+        best_model = (np.array([0., 1., 0.]), 0.0)
+
+        for _ in range(iters):
+            if len(pts) < 3:
+                break
+            idx = np.random.choice(len(pts), 3, replace=False)
+            p0, p1, p2 = pts[idx]
+            n = np.cross(p1 - p0, p2 - p0)
+            norm = np.linalg.norm(n)
+            if norm < 1e-6:
+                continue
+            n /= norm
+            # Check alignment with target normal (Y-up)
+            if abs(np.dot(n, self.cfg.target_normal)) < self.cfg.normal_thresh:
+                continue
+            d = -np.dot(n, p0)
+            dist = np.abs(pts @ n + d)
+            mask = dist < self.cfg.floor_dist
+            count = mask.sum()
+            if count > best_count:
+                best_count = count
+                best_mask  = mask
+                best_model = (n, d)
+
+        return best_model, best_mask
+
+    # ------------------------------------------------------------------
+    # Task 2 – Euclidean clustering
+    # ------------------------------------------------------------------
+    def euclidean_cluster(self, pts):
+        """
+        Simple region-growing clustering using a KDTree.
+        Returns a list of index arrays, one per cluster.
+        """
+        if len(pts) == 0:
+            return []
+        tree = cKDTree(pts)
+        visited = np.zeros(len(pts), dtype=bool)
+        clusters = []
+        for seed in range(len(pts)):
+            if visited[seed]:
+                continue
+            queue   = [seed]
+            members = []
+            visited[seed] = True
+            while queue:
+                pt_idx = queue.pop()
+                members.append(pt_idx)
+                neighbors = tree.query_ball_point(pts[pt_idx], self.cfg.cluster_dist)
+                for nb in neighbors:
+                    if not visited[nb]:
+                        visited[nb] = True
+                        queue.append(nb)
+            if len(members) >= self.cfg.min_cluster_size:
+                clusters.append(np.array(members))
+        return clusters
+
+    # ------------------------------------------------------------------
+    # Task 3 – Cylinder RANSAC
+    # ------------------------------------------------------------------
+    def find_single_cylinder(self, pts, normals, iters=400):
+        """
+        Fit one cylinder to pts using RANSAC on point-normal pairs.
+        Returns (center, axis, radius), inlier_mask  or  None, None.
+        """
+        best_mask  = None
+        best_count = 0
+        best_model = None
+        n_pts = len(pts)
+        if n_pts < 10:
+            return None, None
+
+        for _ in range(iters):
+            i, j = np.random.choice(n_pts, 2, replace=False)
+            n1, n2 = normals[i], normals[j]
+            axis = np.cross(n1, n2)
+            a_norm = np.linalg.norm(axis)
+            if a_norm < 0.1:
+                continue
+            axis /= a_norm
+
+            # Axis must be roughly vertical (aligned with Y)
+            if abs(axis[1]) < self.cfg.cyl_axis_thresh:
+                continue
+
+            # Project all points perpendicular to axis
+            # distance from point p to the infinite line through pts[i] with direction axis:
+            # d = || (p - pts[i]) - ((p - pts[i])·axis) * axis ||
+            diff = pts - pts[i]                          # (N, 3)
+            proj = (diff @ axis).reshape(-1, 1) * axis   # (N, 3)
+            perp = diff - proj                           # (N, 3)
+            dist = np.linalg.norm(perp, axis=1)          # (N,)
+
+            # Count inliers within radius tolerance
+            r_lo = self.cfg.cyl_radius - self.cfg.cyl_radius_tol
+            r_hi = self.cfg.cyl_radius + self.cfg.cyl_radius_tol
+            mask = (dist >= r_lo) & (dist <= r_hi)
+            count = mask.sum()
+
+            if count > best_count:
+                best_count = count
+                best_mask  = mask
+                # Refine center: mean of inlier projections onto the axis plane
+                inlier_perp = perp[mask]
+                center_offset = inlier_perp.mean(axis=0)
+                center = pts[i] + center_offset
+                radius = dist[mask].mean()
+                best_model = (center, axis, radius)
+
+        if best_count < self.cfg.min_cyl_inliers:
+            return None, None
+        return best_model, best_mask
+
+    # ------------------------------------------------------------------
+    # Full pipeline
+    # ------------------------------------------------------------------
+    def run(self, pts, colors):
+        """
+        Run the full detection pipeline.
+        Returns list of ((center, axis, radius), rgb, name).
+        """
+        # --- Task 0: preprocessing ---
+        pts, colors = self.box_filter(pts, colors)
+        if len(pts) == 0:
+            return []
+        pts, colors = self.downsample(pts, colors)
+        if len(pts) < 20:
+            return []
+
+        # --- Task 1: remove floor/ceiling ---
+        remaining_pts    = pts.copy()
+        remaining_colors = colors.copy()
+        for _ in range(3):   # remove up to 2 planes
+            if len(remaining_pts) < 10:
+                break
+            _, plane_mask = self.find_plane_ransac(remaining_pts)
+            remaining_pts    = remaining_pts[~plane_mask]
+            remaining_colors = remaining_colors[~plane_mask]
+
+        if len(remaining_pts) < 20:
+            return []
+
+        # --- Estimate normals once on cleaned cloud ---
+        normals = self.estimate_normals(remaining_pts, k=15)
+
+        # --- Task 2: cluster ---
+        clusters = self.euclidean_cluster(remaining_pts)
+
+        # --- Task 3 & 4: per-cluster cylinder detection ---
+        detected = []
+        for cluster_idx in clusters:
+            c_pts     = remaining_pts[cluster_idx]
+            c_normals = normals[cluster_idx]
+            c_colors  = remaining_colors[cluster_idx]
+
+            model, inlier_mask = self.find_single_cylinder(c_pts, c_normals)
+            if model is None:
+                continue
+
+            # Task 4: color from inlier points
+            inlier_colors = c_colors[inlier_mask]
+            avg_color = inlier_colors.mean(axis=0)
+            r, g, b = float(avg_color[0]), float(avg_color[1]), float(avg_color[2])
+            name, viz_rgb = self.classify_color(r, g, b)
+
+            detected.append((model, viz_rgb, name))
+            if len(detected) >= self.cfg.max_cylinders:
+                break
+
+        return detected
+
+
+# ==========================================
+# ROS NODE
+# ==========================================
+class CylinderProcessorNode(Node):
+    def __init__(self):
+        super().__init__('cylinder_processor_node')
+        self.cfg      = PipelineConfig()
+        self.pipeline = CylinderPipeline(self.cfg)
+
+        # Debug publishers
+        self.pub_stage0 = self.create_publisher(PointCloud2, 'pipeline/stage0_box',        10)
+        self.pub_stage3 = self.create_publisher(PointCloud2, 'pipeline/stage3_candidates', 10)
+
+        # Marker publisher
+        marker_pub      = self.create_publisher(MarkerArray, 'viz/detections', 10)
+        self.visualizer = CylinderVisualizer(marker_pub)
+
+        self.sub = self.create_subscription(
+            PointCloud2, self.cfg.topic, self.listener_callback, 10)
+
+        self.get_logger().info('CylinderProcessorNode ready.')
+
+    # ------------------------------------------------------------------
+    def numpy_to_pc2_rgb(self, pts, colors, frame_id):
+        msg            = PointCloud2()
+        msg.header.frame_id = frame_id
+        msg.height     = 1
+        msg.width      = len(pts)
+        msg.fields     = [
+            PointField(name='x',   offset=0,  datatype=PointField.FLOAT32, count=1),
+            PointField(name='y',   offset=4,  datatype=PointField.FLOAT32, count=1),
+            PointField(name='z',   offset=8,  datatype=PointField.FLOAT32, count=1),
+            PointField(name='rgb', offset=12, datatype=PointField.FLOAT32, count=1),
+        ]
+        msg.is_bigendian = False
+        msg.point_step   = 16
+        msg.is_dense     = True
+        msg.row_step     = 16 * len(pts)
+        c = (np.clip(colors, 0, 1) * 255).astype(np.uint32)
+        rgb_packed = (255 << 24) | (c[:, 0] << 16) | (c[:, 1] << 8) | c[:, 2]
+        data = np.hstack([
+            pts.astype(np.float32),
+            rgb_packed.view(np.float32).reshape(-1, 1)
+        ])
+        msg.data = data.tobytes()
+        return msg
+
+    # ------------------------------------------------------------------
+    def listener_callback(self, msg):
+        frame_id = msg.header.frame_id
+        stride   = msg.point_step // 4
+        raw_data = np.frombuffer(msg.data, dtype=np.float32).reshape(-1, stride)
+
+        # Extract XYZ, drop NaNs
+        pts = raw_data[:, :3]
+        finite_mask = np.all(np.isfinite(pts), axis=1)
+        pts = pts[finite_mask]
+
+        # Decode packed RGB
+        rgb_uint32 = raw_data[finite_mask, 4].view(np.uint32)
+        raw_colors = np.vstack([
+            ((rgb_uint32 >> 16) & 0xFF) / 255.0,
+            ((rgb_uint32 >>  8) & 0xFF) / 255.0,
+            ( rgb_uint32        & 0xFF) / 255.0,
+        ]).T
+
+        # ---- Publish stage-0 (box-filtered) for RViz debugging ----
+        pts_box, col_box = self.pipeline.box_filter(pts, raw_colors)
+        if len(pts_box) > 0:
+            pc2_box = self.numpy_to_pc2_rgb(pts_box, col_box, frame_id)
+            self.pub_stage0.publish(pc2_box)
+
+        # ---- Run full pipeline ----
+        detected_cylinders = self.pipeline.run(pts, raw_colors)
+
+        # ---- Publish candidate cloud (all non-floor points) for debug ----
+        # (reuse box filter output as a proxy; full candidate cloud computed in run())
+        if len(pts_box) > 0:
+            self.pub_stage3.publish(pc2_box)
+
+        # ---- Publish markers ----
+        self.visualizer.publish_viz(detected_cylinders, frame_id)
+
+        if detected_cylinders:
+            names = [name for _, _, name in detected_cylinders]
+            self.get_logger().info(f'Detected {len(detected_cylinders)} cylinder(s): {names}')
+
+
+# ==========================================
+# ENTRY POINT
+# ==========================================
+def main():
+    rclpy.init()
+    node = CylinderProcessorNode()
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.destroy_node()
+        rclpy.shutdown()
+
+
+if __name__ == '__main__':
+    main()
