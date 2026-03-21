@@ -118,10 +118,10 @@ This is the foundation of **semantic mapping** - a core capability for autonomou
 
 | Metric | Value |
 |--------|-------|
-| Cylinder detected | ✅ Yes |
-| Color classified | ✅ Green |
+| Cylinder detected |  Yes |
+| Color classified |  Green |
 | Consistency | 100% every frame |
-| Marker visible | ✅ Yes |
+| Marker visible |  Yes |
 
 ---
 
@@ -130,9 +130,9 @@ This is the foundation of **semantic mapping** - a core capability for autonomou
 
 | Metric | Value |
 |--------|-------|
-| Colors detected | ✅ Red, Blue, Green |
+| Colors detected |  Red, Blue, Green |
 | Behavior | Changes as robot moves — correct! |
-| Multi-cylinder frames | ✅ Up to 3 simultaneously |
+| Multi-cylinder frames |  Up to 3 simultaneously |
 
 ---
 
@@ -143,8 +143,8 @@ This is the foundation of **semantic mapping** - a core capability for autonomou
 
 | Metric | Value |
 |--------|-------|
-| All 3 cylinders | ✅ Simultaneously detected |
-| Pink cylinder | ✅ **BONUS POINT** |
+| All 3 cylinders |  Simultaneously detected |
+| Pink cylinder |  **BONUS POINT** |
 | Colors | Blue + Pink + Green |
 
 ---
@@ -191,28 +191,28 @@ set-ros-env sim
 
 ### Launch (4 terminals)
 
-**Terminal 1 — Play bag:**
+**Terminal 1 - Play bag:**
 ```bash
 source /opt/ros/jazzy/setup.bash
 ros2 bag play ~/Downloads/perception_rosbags/rgbd_bag_0/rgbd_bag_0_0.mcap \
   --loop --rate 0.5
 ```
 
-**Terminal 2 — Static TF:**
+**Terminal 2 - Static TF:**
 ```bash
 source /opt/ros/jazzy/setup.bash
 ros2 run tf2_ros static_transform_publisher \
   0 0 0 0 0 0 world oakd_rgb_camera_optical_frame
 ```
 
-**Terminal 3 — Run node:**
+**Terminal 3 - Run node:**
 ```bash
 source /opt/ros/jazzy/setup.bash
 source ~/ros2_ws/install/setup.bash
 ros2 run assignment1 cylinder_processor
 ```
 
-**Terminal 4 — RViz:**
+**Terminal 4 - RViz:**
 ```bash
 source /opt/ros/jazzy/setup.bash
 rviz2 -d ~/Assignment1.rviz
