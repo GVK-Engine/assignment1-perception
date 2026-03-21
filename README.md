@@ -7,19 +7,23 @@
 
 ## 📸 Demo Screenshots
 
-> **[INSERT: Screenshot of RViz showing all 3 cylinders — pink, blue, green from bag_2]**
+> <img width="1920" height="1080" alt="Cylinders" src="https://github.com/user-attachments/assets/431845af-4909-4eb4-8196-47be488cb41b" />
 
-> **[INSERT: Screenshot of terminal showing `Detected 3 cylinder(s): ['blue', 'pink', 'green']`]**
 
-> **[INSERT: Screenshot of RViz showing red, blue, green from bag_1]**
+> <img width="1920" height="1080" alt="Cylinders 2" src="https://github.com/user-attachments/assets/747622a8-5308-4308-b5bb-71b534f81ba2" />
 
-> **[INSERT: Screenshot of bag_0 green cylinder close-up]**
+
+> ![Cylinder Green](https://github.com/user-attachments/assets/0355e08f-f331-4d84-880a-b7dfdedb4118)
+
+
+
+> <img width="1920" height="1080" alt="Detected" src="https://github.com/user-attachments/assets/8a4ee09b-2b92-4970-8068-3a27d6d6de8d" />
 
 ---
 
 ## 🎬 Demo Video
 
-> **[INSERT: Screen recording of full pipeline running on bag_2 — show RViz + terminal side by side]**
+
 
 ---
 
