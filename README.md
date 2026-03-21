@@ -131,7 +131,7 @@ This is the foundation of **semantic mapping** - a core capability for autonomou
 | Metric | Value |
 |--------|-------|
 | Colors detected |  Red, Blue, Green |
-| Behavior | Changes as robot moves — correct! |
+| Behavior | Changes as robot moves  |
 | Multi-cylinder frames |  Up to 3 simultaneously |
 
 ---
