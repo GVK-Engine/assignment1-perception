@@ -113,7 +113,7 @@ This is the foundation of **semantic mapping** - a core capability for autonomou
 
 ## 📦 Results on Each Bag
 
-### 🟢 Bag 0 - Single Green Cylinder
+### Bag 0 - Single Green Cylinder
 > ![Cylinder Green](https://github.com/user-attachments/assets/0355e08f-f331-4d84-880a-b7dfdedb4118)
 
 | Metric | Value |
@@ -125,7 +125,7 @@ This is the foundation of **semantic mapping** - a core capability for autonomou
 
 ---
 
-### 🔴🔵🟢 Bag 1 - Robot Moving Around Multiple Cylinders
+### Bag 1 - Robot Moving Around Multiple Cylinders
 > <img width="1920" height="1080" alt="Cylinders 2" src="https://github.com/user-attachments/assets/747622a8-5308-4308-b5bb-71b534f81ba2" />
 
 | Metric | Value |
@@ -136,7 +136,7 @@ This is the foundation of **semantic mapping** - a core capability for autonomou
 
 ---
 
-### 🩷🔵🟢 Bag 2 - Three Static Cylinders (BONUS)
+### Bag 2 - Three Static Cylinders (BONUS)
 > <img width="1920" height="1080" alt="Cylinders" src="https://github.com/user-attachments/assets/431845af-4909-4eb4-8196-47be488cb41b" />
 
 
