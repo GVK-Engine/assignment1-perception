@@ -1,7 +1,7 @@
 # 🤖 Assignment 1: Semantic Landmark Extraction & Classification
 ### RAS 598 · Mobile Robotics · Arizona State University 
 
-> **A real-time 3D perception pipeline that teaches a robot to *see* and *understand* its environment — detecting and classifying colored cylinders from raw depth camera data using pure NumPy implementations of RANSAC, SVD, and geometric fitting.**
+> **A real-time 3D perception pipeline that teaches a robot to *see* and *understand* its environment - detecting and classifying colored cylinders from raw depth camera data using pure NumPy implementations of RANSAC, SVD, and geometric fitting.**
 
 ---
 
