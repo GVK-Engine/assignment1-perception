@@ -4,6 +4,10 @@ A ROS 2 node that turns a raw depth-camera point cloud into labelled landmarks. 
 
 <img width="1920" height="1080" alt="Cylinders detected in RViz" src="https://github.com/user-attachments/assets/431845af-4909-4eb4-8196-47be488cb41b" />
 
+![Detection run](assets/detection_run.gif)
+
+*Cylinders appearing as markers in RViz while the recorded bag plays.*
+
 [![Full pipeline demo](https://img.youtube.com/vi/U9rgNs6AdEQ/maxresdefault.jpg)](https://www.youtube.com/watch?v=U9rgNs6AdEQ)
 
 ## The problem
@@ -35,6 +39,12 @@ Detections go out as a `MarkerArray` on `/viz/detections`, and each intermediate
 <img width="1920" height="1080" alt="Robot moving around several cylinders" src="https://github.com/user-attachments/assets/747622a8-5308-4308-b5bb-71b534f81ba2" />
 
 <img width="1920" height="1080" alt="Final detections" src="https://github.com/user-attachments/assets/8a4ee09b-2b92-4970-8068-3a27d6d6de8d" />
+
+More views of the markers in RViz. Each marker is a cylinder the pipeline found, colored by the label it assigned.
+
+![Blue and green cylinders](assets/rviz_cylinders.jpg)
+
+![Red, blue and green cylinders](assets/rviz_three_cylinders.jpg)
 
 ## Why these choices
 
@@ -72,6 +82,12 @@ Each command goes in its own terminal.
 | `/pipeline/stage3_candidates` | PointCloud2 | After plane removal |
 | `/viz/detections` | MarkerArray | Final cylinders |
 
+## What I would fix next
+
+- **Fixed parameters.** The radius, thresholds and voxel size are tuned for these cylinders and this lab lighting, and I make no claim they transfer to other objects or scenes.
+- **Three bags only.** The results come from three recorded bags. I did not measure position error against a known ground truth, so there is no accuracy number here.
+- **Hand-set color bins.** The HSV ranges were set by eye, and pink and red sit close together under bad lighting.
+
 ## Author
 
-Vamshikrishna Gadde, MS Robotics and Autonomous Systems, Arizona State University
+Vamshi Krishna Gadde, MS Robotics and Autonomous Systems, Arizona State University
